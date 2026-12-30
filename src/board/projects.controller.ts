@@ -22,6 +22,16 @@ export class ProjectsController {
     return this.board.project(user.sub, id);
   }
 
+  @Post(':id/archive') @HttpCode(200)
+  archive(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
+    return this.board.archiveProject(user.sub, id);
+  }
+
+  @Post(':id/restore') @HttpCode(200)
+  restore(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
+    return this.board.restoreProject(user.sub, id);
+  }
+
   @Patch(':id')
   update(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number, @Body() dto: ProjectInput) {
     return this.board.updateProject(user.sub, id, dto);

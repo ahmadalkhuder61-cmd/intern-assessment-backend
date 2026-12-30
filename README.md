@@ -54,6 +54,7 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | POST | /auth/register, /auth/login | JSON body with email and password. New accounts have the employee role. |
 | GET, POST | /projects | List owned projects with task counts, or create one with a name. |
 | GET, PATCH, DELETE | /projects/:id | Read, rename or delete a project and its tasks. |
+| POST | /projects/:id/archive, /projects/:id/restore | Archive or restore an owned project. Archived projects remain listed and readable but are read-only. |
 | GET, POST | /tasks | List tasks in owned projects, or create a task with projectId and title. |
 | GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, status, priority and estimatedHours. |
 | GET | /projects/:id/tasks | Query by page, limit, status and search. Returns items, total, page and limit. |

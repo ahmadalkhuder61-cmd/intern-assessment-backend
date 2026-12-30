@@ -27,7 +27,10 @@ function createService({ ownerId = 7, initialAssigneeId = null, employee = null 
     },
   };
   return {
-    service: new BoardService({}, tasks, users),
+    service: new BoardService({
+      findOneBy: async ({ id, ownerId: requestedOwner }) =>
+        id === 3 && requestedOwner === ownerId ? { id: 3, ownerId, archivedAt: null } : null,
+    }, tasks, users),
     saved,
     userQueries,
   };

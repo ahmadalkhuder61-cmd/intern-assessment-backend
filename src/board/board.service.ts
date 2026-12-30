@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { Project, Task, User } from '../db/entities';
@@ -16,6 +16,26 @@ export class BoardService {
     const project = await this.projects.findOneBy({ id, ownerId });
     if (!project) throw new NotFoundException('Project unavailable');
     return project;
+  }
+
+  async writableProject(ownerId: number, id: number) {
+    const project = await this.project(ownerId, id);
+    if (project.archivedAt) throw new ForbiddenException('Archived projects are read-only');
+    return project;
+  }
+
+  async archiveProject(ownerId: number, id: number) {
+    const project = await this.project(ownerId, id);
+    if (project.archivedAt) return project;
+    project.archivedAt = new Date();
+    return this.projects.save(project);
+  }
+
+  async restoreProject(ownerId: number, id: number) {
+    const project = await this.project(ownerId, id);
+    if (!project.archivedAt) return project;
+    project.archivedAt = null;
+    return this.projects.save(project);
   }
 
   async task(ownerId: number, id: number) {
@@ -39,15 +59,15 @@ export class BoardService {
   }
 
   async updateProject(ownerId: number, id: number, dto: ProjectInput) {
-    return this.projects.save(Object.assign(await this.project(ownerId, id), dto));
+    return this.projects.save(Object.assign(await this.writableProject(ownerId, id), dto));
   }
 
   async deleteProject(ownerId: number, id: number) {
-    await this.projects.remove(await this.project(ownerId, id));
+    await this.projects.remove(await this.writableProject(ownerId, id));
   }
 
   async createTask(ownerId: number, dto: TaskInput) {
-    await this.project(ownerId, dto.projectId);
+    await this.writableProject(ownerId, dto.projectId);
     if (dto.status !== undefined && dto.status !== 'todo') {
       throw new BadRequestException('Tasks must start in todo status');
     }
@@ -56,6 +76,7 @@ export class BoardService {
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
     const task = await this.task(ownerId, id);
+    await this.writableProject(ownerId, task.projectId);
     if (dto.status !== undefined && dto.status !== task.status) {
       const nextStatusAllowed =
         (task.status === 'todo' && dto.status === 'in_progress') ||
@@ -70,7 +91,9 @@ export class BoardService {
   }
 
   async deleteTask(ownerId: number, id: number) {
-    await this.tasks.remove(await this.task(ownerId, id));
+    const task = await this.task(ownerId, id);
+    await this.writableProject(ownerId, task.projectId);
+    await this.tasks.remove(task);
   }
 
   async listTasks(ownerId: number, query: PageQuery, projectId?: number) {

@@ -145,3 +145,75 @@ test('seeded workspaces and project membership', async () => {
   const summary = await request('GET', taskPath + '/time-summary', 200, employee);
   assert.equal(summary.taskId, task.id);
 });
+
+test('archived projects remain readable and become writable after restoration', async () => {
+  const admin = await login('admin@teamboard.test');
+  const employeeEmail = 'archive-' + randomUUID() + '@teamboard.test';
+  const employeePassword = randomUUID();
+  const employeeRecord = await request('POST', '/auth/register', 201, null, {
+    email: employeeEmail, password: employeePassword,
+  });
+  const employee = await login(employeeEmail, employeePassword);
+  const project = await request('POST', '/projects', 201, admin, { name: 'Archive lifecycle' });
+  const projectPath = '/projects/' + project.id;
+  const task = await request('POST', '/tasks', 201, admin, {
+    projectId: project.id, title: 'Archived task',
+  });
+  const taskPath = '/tasks/' + task.id;
+  await request('PATCH', taskPath, 200, admin, { assigneeId: employeeRecord.id });
+  const entry = await request('POST', taskPath + '/time-entries', 201, employee, {
+    startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Before archive',
+  });
+  const entryPath = '/time-entries/' + entry.id;
+  let deleted = false;
+
+  try {
+    await request('POST', projectPath + '/archive', 404, employee);
+    const archived = await request('POST', projectPath + '/archive', 200, admin);
+    assert.ok(archived.archivedAt);
+    assert.ok((await request('GET', '/projects', 200, admin))
+      .find((item) => item.id === project.id).archivedAt);
+    assert.ok((await request('GET', projectPath, 200, admin)).archivedAt);
+    assert.deepEqual((await request('GET', projectPath + '/tasks?page=1&limit=5', 200, admin))
+      .items.map((item) => item.id), [task.id]);
+    assert.equal((await request('GET', taskPath, 200, admin)).id, task.id);
+    assert.equal((await request('GET', taskPath + '/time-entries', 200, employee))[0].id, entry.id);
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, employee)).entryCount, 1);
+    assert.equal((await request('GET', projectPath + '/time-summary', 200, admin)).totalLoggedHours, 1);
+
+    await request('PATCH', projectPath, 403, admin, { name: 'Blocked rename' });
+    await request('DELETE', projectPath, 403, admin);
+    await request('POST', '/tasks', 403, admin, { projectId: project.id, title: 'Blocked task' });
+    await request('PATCH', taskPath, 403, admin, { title: 'Blocked edit' });
+    await request('DELETE', taskPath, 403, admin);
+    await request('POST', taskPath + '/time-entries', 403, employee, {
+      startedAt: '2025-03-11T09:00:00Z', endedAt: '2025-03-11T10:00:00Z',
+    });
+    await request('PATCH', entryPath, 403, employee, { note: 'Blocked edit' });
+    await request('DELETE', entryPath, 403, employee);
+    await request('POST', projectPath + '/restore', 404, employee);
+
+    const restored = await request('POST', projectPath + '/restore', 200, admin);
+    assert.equal(restored.archivedAt, null);
+    await request('PATCH', projectPath, 200, admin, { name: 'Restored project' });
+    assert.equal((await request('PATCH', taskPath, 200, admin, { title: 'Writable task' })).title,
+      'Writable task');
+    const restoredTask = await request('POST', '/tasks', 201, admin, {
+      projectId: project.id, title: 'Writable new task',
+    });
+    await request('DELETE', '/tasks/' + restoredTask.id, 204, admin);
+    const restoredEntry = await request('POST', taskPath + '/time-entries', 201, employee, {
+      startedAt: '2025-03-12T09:00:00Z', endedAt: '2025-03-12T10:00:00Z',
+    });
+    await request('PATCH', '/time-entries/' + restoredEntry.id, 200, employee, { note: 'Writable edit' });
+    await request('DELETE', '/time-entries/' + restoredEntry.id, 204, employee);
+    await request('DELETE', projectPath, 204, admin);
+    deleted = true;
+  } finally {
+    if (!deleted) {
+      const current = await request('GET', projectPath, 200, admin);
+      if (current.archivedAt) await request('POST', projectPath + '/restore', 200, admin);
+      await request('DELETE', projectPath, 204, admin);
+    }
+  }
+});
