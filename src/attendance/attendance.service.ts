@@ -2,11 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { Attendance } from '../db/entities';
+import { attendanceWorkDate } from './attendance-date';
 import { RangeQuery } from './attendance.dto';
-
-function today(now = new Date()) {
-  return now.toISOString().slice(0, 10);
-}
 
 @Injectable()
 export class AttendanceService {
@@ -16,7 +13,7 @@ export class AttendanceService {
     const openRecord = await this.records.findOne({ where: { employeeId, clockOut: IsNull() } });
     if (openRecord) throw new BadRequestException('Attendance period already open');
     const clockIn = new Date();
-    return this.records.save({ employeeId, clockIn, workDate: today(clockIn), clockOut: null });
+    return this.records.save({ employeeId, clockIn, workDate: attendanceWorkDate(clockIn), clockOut: null });
   }
 
   async clockOut(employeeId: number) {
@@ -48,7 +45,7 @@ export class AttendanceService {
     return { month, daysWorked, totalHours, overtimeHours: totalHours - 8 * daysWorked };
   }
 
-  team(date = today()) {
+  team(date = attendanceWorkDate()) {
     return this.records.find({ where: { workDate: date }, order: { employeeId: 'ASC', clockIn: 'ASC' } });
   }
 }

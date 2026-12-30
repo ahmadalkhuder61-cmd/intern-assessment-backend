@@ -2,6 +2,7 @@ import { hash } from 'bcrypt';
 import { DataSource, EntityManager } from 'typeorm';
 import { db } from './db/config';
 import { Attendance, Project, Task, TimeEntry, User } from './db/entities';
+import { attendanceWorkDate } from './attendance/attendance-date';
 import { duration } from './tracking/tracking.service';
 
 const HOUR = 3600000;
@@ -46,7 +47,7 @@ async function seed(manager: EntityManager) {
       const clockIn = recentDate(day, overnight ? 22 : 8);
       const clockOut = day === 0 || day === 12 && employee === alex ? null :
         new Date(clockIn.getTime() + (overnight ? 6 : day % 4 === 0 ? 9 : 8) * HOUR);
-      attendance.push({ employeeId: employee.id, clockIn, clockOut, workDate: clockIn.toISOString().slice(0, 10) });
+      attendance.push({ employeeId: employee.id, clockIn, clockOut, workDate: attendanceWorkDate(clockIn) });
     }
   }
   await manager.save(Attendance, attendance);
