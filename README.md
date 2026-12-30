@@ -10,7 +10,7 @@ From the repository root, run:
 docker compose up
 ```
 
-The first build installs dependencies. Once PostgreSQL is healthy, the app creates the schema, seeds the demo and listens at `http://localhost:3000`. Restarting preserves the data in the `teamboard-data` volume.
+The first build installs dependencies. Once PostgreSQL is healthy, the local Compose app synchronizes the schema, seeds the demo and listens at `http://localhost:3000`. Restarting preserves the data in the `teamboard-data` volume.
 
 ## Run in development
 
@@ -24,9 +24,11 @@ npm run seed
 npm run start:dev
 ```
 
-For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema at startup. Set `TZ` to the team's IANA timezone.
+For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema in development only. Set `TZ` to the team's IANA timezone.
 
 Local `docker compose up` defaults to development, where an empty `JWT_SECRET` generates a temporary signing key. Tokens issued before an app restart become invalid when that key changes. Production mode requires a non-empty `JWT_SECRET`; the Docker image defaults to production, while Compose defaults to development for local testing. To run Compose in production, set `NODE_ENV=production` and provide `JWT_SECRET`.
+
+Production startup runs the compiled TypeORM migrations before seeding or starting the API. Run `npm run migration:run` to apply migrations from TypeScript, or `npm run migration:run:prod` against the compiled production DataSource. The initial migration creates the current schema on an empty database. Do not run it directly against a database whose schema was previously created by `synchronize`; review and baseline that existing schema first.
 
 ## Demo accounts
 
