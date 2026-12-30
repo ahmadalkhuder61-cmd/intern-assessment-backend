@@ -1,5 +1,6 @@
 import { hash } from 'bcrypt';
 import { DataSource, EntityManager } from 'typeorm';
+import { assertJwtSecretConfigured } from './auth/jwt-secret';
 import { db } from './db/config';
 import { Attendance, Project, Task, TimeEntry, User } from './db/entities';
 import { attendanceWorkDate } from './attendance/attendance-date';
@@ -65,6 +66,7 @@ async function seed(manager: EntityManager) {
 }
 
 async function main() {
+  assertJwtSecretConfigured();
   const source = await new DataSource(db).initialize();
   try {
     await source.transaction(seed);

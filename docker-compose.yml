@@ -20,6 +20,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgres://teamboard:teamboard@db:5432/teamboard
       JWT_SECRET: ${JWT_SECRET:-}
       TZ: ${TZ:-Asia/Damascus}

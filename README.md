@@ -24,7 +24,9 @@ npm run seed
 npm run start:dev
 ```
 
-For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema at startup. Set `TZ` to the team's IANA timezone. An empty `JWT_SECRET` generates a signing key on startup. Set a random secret in `.env` to keep tokens valid across restarts.
+For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema at startup. Set `TZ` to the team's IANA timezone.
+
+Local `docker compose up` defaults to development, where an empty `JWT_SECRET` generates a temporary signing key. Tokens issued before an app restart become invalid when that key changes. Production mode requires a non-empty `JWT_SECRET`; the Docker image defaults to production, while Compose defaults to development for local testing. To run Compose in production, set `NODE_ENV=production` and provide `JWT_SECRET`.
 
 ## Demo accounts
 
