@@ -14,7 +14,7 @@ import { EntryInput, EntryPatch } from './tracking.dto';
 export function duration(start: Date, end: Date) {
   const elapsed = end.getTime() - start.getTime();
   if (!Number.isFinite(elapsed) || elapsed < 0) throw new BadRequestException('Invalid time interval');
-  return elapsed;
+  return elapsed / 3600000;
 }
 
 @Injectable()

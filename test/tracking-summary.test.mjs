@@ -13,6 +13,10 @@ function createService() {
       startedAt: new Date('2025-03-10T09:00:00Z'), hours: 1, deletedAt: null, approvalStatus: 'approved',
     },
     {
+      taskId: 12, projectId: 5, employeeId: 8, assigneeId: 3,
+      startedAt: new Date('2025-03-10T09:30:00Z'), hours: 0.25, deletedAt: null, approvalStatus: 'approved',
+    },
+    {
       taskId: 12, projectId: 5, employeeId: 3, assigneeId: 3,
       startedAt: new Date('2025-03-10T10:00:00Z'), hours: 3, deletedAt: new Date('2025-03-11T00:00:00Z'),
       approvalStatus: 'approved',
@@ -89,12 +93,12 @@ function createService() {
 
 test('task summary counts only approved, non-deleted hours and entries', async () => {
   const summary = await createService().taskSummary(3, 12);
-  assert.equal(summary.totalLoggedHours, 1);
-  assert.equal(summary.entryCount, 1);
+  assert.equal(summary.totalLoggedHours, 1.25);
+  assert.equal(summary.entryCount, 2);
 });
 
 test('project summary counts only approved, non-deleted hours', async () => {
   const summary = await createService().projectSummary(3, 5);
-  assert.equal(summary.totalLoggedHours, 1);
-  assert.deepEqual(summary.perEmployee, [{ employeeId: 8, hours: 1 }]);
+  assert.equal(summary.totalLoggedHours, 1.25);
+  assert.deepEqual(summary.perEmployee, [{ employeeId: 8, hours: 1.25 }]);
 });

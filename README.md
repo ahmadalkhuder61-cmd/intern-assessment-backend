@@ -28,7 +28,7 @@ For an existing PostgreSQL server, create an empty database and set `DATABASE_UR
 
 Local `docker compose up` defaults to development, where an empty `JWT_SECRET` generates a temporary signing key. Tokens issued before an app restart become invalid when that key changes. Production mode requires a non-empty `JWT_SECRET`; the Docker image defaults to production, while Compose defaults to development for local testing. To run Compose in production, set `NODE_ENV=production` and provide `JWT_SECRET`.
 
-Production startup runs the compiled TypeORM migrations before starting the API and skips demo seeding. Run `npm run migration:run` to apply migrations from TypeScript, or `npm run migration:run:prod` against the compiled production DataSource. The initial migration creates the current schema on an empty database. Do not run it directly against a database whose schema was previously created by `synchronize`; review and baseline that existing schema first.
+Production startup runs the compiled TypeORM migrations before starting the API and skips demo seeding. Run `npm run migration:run` to apply migrations from TypeScript, or `npm run migration:run:prod` against the compiled production DataSource. The initial migration creates the current schema on an empty database. A follow-up migration converts historical time-entry durations from milliseconds to hours. Do not run the initial migration directly against a database whose schema was previously created by `synchronize`; review and baseline that existing schema first.
 
 ## Demo accounts
 

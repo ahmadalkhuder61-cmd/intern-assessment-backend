@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 const base = process.env.API_URL ?? 'http://127.0.0.1:3000';
+let adminToken;
 
 async function request(method, path, status, token, body) {
   const response = await fetch(base + path, {
@@ -19,7 +20,9 @@ async function request(method, path, status, token, body) {
 }
 
 async function login(email, password = 'TeamboardDemo1') {
+  if (email === 'admin@teamboard.test' && adminToken) return adminToken;
   const result = await request('POST', '/auth/login', 200, null, { email, password });
+  if (email === 'admin@teamboard.test') adminToken = result.accessToken;
   return result.accessToken;
 }
 

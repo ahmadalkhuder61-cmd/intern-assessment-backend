@@ -48,6 +48,7 @@ test('DataSource keeps prior migrations intact and applies new schemas increment
     'InitialSchema1767225600000',
     'AddAttendanceCorrections1767225600001',
     'AddTimeEntryApproval1767225600002',
+    'ConvertTimeEntryHours1767225600003',
   ]);
 
   const statementsByMigration = [];
@@ -56,7 +57,7 @@ test('DataSource keeps prior migrations intact and applies new schemas increment
     await migration.up({ query: async statement => statements.push(statement) });
     statementsByMigration.push(statements);
   }
-  const [initialStatements, correctionStatements, approvalStatements] = statementsByMigration;
+  const [initialStatements, correctionStatements, approvalStatements, hoursStatements] = statementsByMigration;
   assert.equal(initialStatements.some(statement => statement.includes('CREATE TABLE "attendance_correction"')), false);
   assert.equal(initialStatements.some(statement => statement.includes('"approvalStatus"')), false);
   assert.ok(correctionStatements.some(statement => statement.includes('CREATE TABLE "attendance_correction"')));
@@ -65,6 +66,9 @@ test('DataSource keeps prior migrations intact and applies new schemas increment
     statement.includes(`WHERE "status" = 'pending'`)));
   assert.ok(approvalStatements.some(statement =>
     statement.includes('ADD "approvalStatus" character varying NOT NULL DEFAULT \'approved\'')));
+  assert.deepEqual(hoursStatements, [
+    'UPDATE "time_entry" SET "hours" = "hours" / 3600000.0',
+  ]);
 
   const allStatements = statementsByMigration.flat();
   const allSql = allStatements.join('\n');
@@ -105,5 +109,11 @@ test('DataSource keeps prior migrations intact and applies new schemas increment
     'ALTER TABLE "time_entry" DROP COLUMN "reviewedById"',
     'ALTER TABLE "time_entry" DROP COLUMN "reviewReason"',
     'ALTER TABLE "time_entry" DROP COLUMN "approvalStatus"',
+  ]);
+
+  const hoursRollbackStatements = [];
+  await migrations[3].down({ query: async statement => hoursRollbackStatements.push(statement) });
+  assert.deepEqual(hoursRollbackStatements, [
+    'UPDATE "time_entry" SET "hours" = "hours" * 3600000.0',
   ]);
 });

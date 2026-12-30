@@ -9,7 +9,7 @@ const { validate } = require('class-validator');
 const { ForbiddenException } = require('@nestjs/common');
 const { TrackingController } = require('../src/tracking/tracking.controller.ts');
 const { EntryRejection } = require('../src/tracking/tracking.dto.ts');
-const { TrackingService } = require('../src/tracking/tracking.service.ts');
+const { duration, TrackingService } = require('../src/tracking/tracking.service.ts');
 const { TimeEntry } = require('../src/db/entities.ts');
 
 function createService({ approvalStatus = 'pending', archivedAt = null } = {}) {
@@ -83,11 +83,17 @@ test('new time entries start pending with no review decision', async () => {
     endedAt: '2025-03-10T10:00:00Z',
   });
 
+  assert.equal(created.hours, 1);
   assert.equal(created.approvalStatus, 'pending');
   assert.equal(created.reviewReason, null);
   assert.equal(created.reviewedById, null);
   assert.equal(created.reviewedAt, null);
   assert.equal(state.counters.added, 1);
+});
+
+test('time entry durations are stored as fractional hours', () => {
+  assert.equal(duration(new Date('2025-03-10T09:00:00Z'), new Date('2025-03-10T09:30:00Z')), 0.5);
+  assert.equal(duration(new Date('2025-03-10T09:00:00Z'), new Date('2025-03-10T09:45:00Z')), 0.75);
 });
 
 test('employees cannot edit or delete pending or approved entries', async () => {
@@ -113,7 +119,7 @@ test('editing a rejected entry resubmits it and clears prior review audit', asyn
   assert.equal(updated.reviewedById, null);
   assert.equal(updated.reviewedAt, null);
   assert.equal(updated.note, 'Corrected interval');
-  assert.equal(updated.hours, updated.endedAt.getTime() - updated.startedAt.getTime());
+  assert.equal(updated.hours, 0.75);
 });
 
 test('rejected entries can be deleted by their owner', async () => {
