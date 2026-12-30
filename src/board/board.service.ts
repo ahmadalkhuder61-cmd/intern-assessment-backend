@@ -48,11 +48,20 @@ export class BoardService {
 
   async createTask(ownerId: number, dto: TaskInput) {
     await this.project(ownerId, dto.projectId);
-    return this.tasks.save(dto);
+    if (dto.status !== undefined && dto.status !== 'todo') {
+      throw new BadRequestException('Tasks must start in todo status');
+    }
+    return this.tasks.save({ ...dto, status: 'todo' });
   }
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
     const task = await this.task(ownerId, id);
+    if (dto.status !== undefined && dto.status !== task.status) {
+      const nextStatusAllowed =
+        (task.status === 'todo' && dto.status === 'in_progress') ||
+        (task.status === 'in_progress' && dto.status === 'done');
+      if (!nextStatusAllowed) throw new BadRequestException('Invalid task status transition');
+    }
     if (dto.assigneeId !== undefined && dto.assigneeId !== null) {
       const employee = await this.users.findOneBy({ id: dto.assigneeId, role: 'employee' });
       if (!employee) throw new BadRequestException('Assignee must be an existing employee');

@@ -33,6 +33,11 @@ test('project, task and time entry lifecycle', async () => {
     await request('POST', '/tasks', 400, token, {
       projectId: project.id, title: 'Unsupported status', status: 'blocked',
     });
+    for (const status of ['in_progress', 'done']) {
+      await request('POST', '/tasks', 400, token, {
+        projectId: project.id, title: 'Tasks start in todo', status,
+      });
+    }
     const task = await request('POST', '/tasks', 201, token, {
       projectId: project.id, title: 'Review onboarding', status: 'todo', estimatedHours: 4,
     });
@@ -51,13 +56,17 @@ test('project, task and time entry lifecycle', async () => {
     await request('PATCH', taskPath, 200, token, { assigneeId: null });
     assert.equal((await request('GET', taskPath, 200, token)).assigneeId, null);
     await request('PATCH', taskPath, 404, employeeToken, { assigneeId: employee.id });
+    await request('PATCH', taskPath, 404, employeeToken, { status: 'in_progress' });
     await request('PATCH', taskPath, 400, token, { status: 'blocked' });
-    for (const status of ['todo', 'done', 'in_progress']) {
-      await request('PATCH', taskPath, 200, token, { status });
-    }
+    await request('PATCH', taskPath, 400, token, { status: 'done' });
+    await request('PATCH', taskPath, 200, token, { status: 'in_progress' });
+    await request('PATCH', taskPath, 400, token, { status: 'todo' });
+    await request('PATCH', taskPath, 200, token, { status: 'done' });
+    await request('PATCH', taskPath, 400, token, { status: 'in_progress' });
+    await request('PATCH', taskPath, 400, token, { status: 'todo' });
     const page = await request('GET', path + '/tasks?page=1&limit=5', 200, token);
     assert.deepEqual(page.items.map(row => row.id), [task.id]);
-    assert.equal((await request('GET', taskPath, 200, token)).status, 'in_progress');
+    assert.equal((await request('GET', taskPath, 200, token)).status, 'done');
     const entry = await request('POST', taskPath + '/time-entries', 201, token, {
       startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Review',
     });
