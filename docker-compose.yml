@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: teamboard
+      POSTGRES_PASSWORD: teamboard
+      POSTGRES_DB: teamboard
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - teamboard-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teamboard -d teamboard"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://teamboard:teamboard@db:5432/teamboard
+      JWT_SECRET: ${JWT_SECRET:-}
+      TZ: ${TZ:-Asia/Damascus}
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+volumes:
+  teamboard-data:

@@ -1,0 +1,75 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, Repository } from 'typeorm';
+import { Project, Task } from '../db/entities';
+import { PageQuery, ProjectInput, TaskInput, TaskPatch } from './board.dto';
+
+@Injectable()
+export class BoardService {
+  constructor(
+    @InjectRepository(Project) private readonly projects: Repository<Project>,
+    @InjectRepository(Task) private readonly tasks: Repository<Task>,
+  ) {}
+
+  async project(ownerId: number, id: number) {
+    const project = await this.projects.findOneBy({ id, ownerId });
+    if (!project) throw new NotFoundException('Project unavailable');
+    return project;
+  }
+
+  async task(ownerId: number, id: number) {
+    const task = await this.tasks.findOneBy({ id, project: { ownerId } });
+    if (!task) throw new NotFoundException('Task unavailable');
+    return task;
+  }
+
+  async listProjects(ownerId: number) {
+    const projects = await this.projects.findBy({ ownerId });
+    const result = [];
+    for (const project of projects) {
+      const tasks = await this.tasks.findBy({ projectId: project.id });
+      result.push({ ...project, taskCount: tasks.length });
+    }
+    return result;
+  }
+
+  createProject(ownerId: number, dto: ProjectInput) {
+    return this.projects.save({ ownerId, ...dto });
+  }
+
+  async updateProject(ownerId: number, id: number, dto: ProjectInput) {
+    return this.projects.save(Object.assign(await this.project(ownerId, id), dto));
+  }
+
+  async deleteProject(ownerId: number, id: number) {
+    await this.projects.remove(await this.project(ownerId, id));
+  }
+
+  async createTask(ownerId: number, dto: TaskInput) {
+    await this.project(ownerId, dto.projectId);
+    return this.tasks.save(dto);
+  }
+
+  async updateTask(ownerId: number, id: number, dto: TaskPatch) {
+    return this.tasks.save(Object.assign(await this.task(ownerId, id), dto));
+  }
+
+  async deleteTask(ownerId: number, id: number) {
+    await this.tasks.remove(await this.task(ownerId, id));
+  }
+
+  async listTasks(ownerId: number, query: PageQuery, projectId?: number) {
+    if (projectId !== undefined) await this.project(ownerId, projectId);
+    const qb = this.tasks.createQueryBuilder('t')
+      .innerJoin('t.project', 'p')
+      .where('p.ownerId = :ownerId', { ownerId });
+    if (projectId !== undefined) qb.andWhere('t.projectId = :projectId', { projectId });
+    qb.andWhere(new Brackets(filter => {
+      if (query.status) filter.where('t.status = :status', { status: query.status });
+      if (query.search) filter.orWhere('t.title LIKE :term', { term: `%${query.search}%` });
+    }));
+    const [items, total] = await qb.orderBy('t.id', 'ASC')
+      .skip((query.page - 1) * query.limit).take(query.limit).getManyAndCount();
+    return { items, total, page: query.page, limit: query.limit };
+  }
+}

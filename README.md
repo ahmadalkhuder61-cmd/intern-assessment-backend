@@ -1,0 +1,75 @@
+# TeamBoard
+
+TeamBoard is an internal task board with employee attendance and task-level time tracking. The API uses NestJS 11, TypeScript, TypeORM and PostgreSQL 15.
+
+## Run with Docker
+
+From the repository root, run:
+
+```sh
+docker compose up
+```
+
+The first build installs dependencies. Once PostgreSQL is healthy, the app creates the schema, seeds the demo and listens at `http://localhost:3000`. Restarting preserves the data in the `teamboard-data` volume.
+
+## Run in development
+
+Use Node.js 22 or newer and a PostgreSQL database dedicated to this exercise. To run just the database in Docker and the API on the host:
+
+```sh
+cp .env.example .env
+docker compose up -d --wait db
+npm install
+npm run seed
+npm run start:dev
+```
+
+For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema at startup. Set `TZ` to the team's IANA timezone. An empty `JWT_SECRET` generates a signing key on startup. Set a random secret in `.env` to keep tokens valid across restarts.
+
+## Demo accounts
+
+All three accounts use `TeamboardDemo1` in the local demo.
+
+| Email | Role | Project owned |
+| --- | --- | --- |
+| admin@teamboard.test | Admin | Employee portal |
+| alex@teamboard.test | Employee | Service desk |
+| sam@teamboard.test | Employee | — |
+
+The seed creates 30 tasks, 60 attendance records and 80 time entries. Sign in, then send the returned `accessToken` as a bearer token. Tokens expire after eight hours.
+
+```sh
+curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"alex@teamboard.test","password":"TeamboardDemo1"}'
+```
+
+## API
+
+| Method | Path | Input or result |
+| --- | --- | --- |
+| POST | /auth/register, /auth/login | JSON body with email and password. New accounts have the employee role. |
+| GET, POST | /projects | List owned projects with task counts, or create one with a name. |
+| GET, PATCH, DELETE | /projects/:id | Read, rename or delete a project and its tasks. |
+| GET, POST | /tasks | List tasks in owned projects, or create a task with projectId and title. |
+| GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, status, priority and estimatedHours. |
+| GET | /projects/:id/tasks | Query by page, limit, status and search. Returns items, total, page and limit. |
+| POST | /attendance/clock-in, /attendance/clock-out | Record the current timestamp for the signed-in employee. |
+| GET | /attendance/me | Personal records with optional from and to dates in YYYY-MM-DD format. |
+| GET | /attendance/summary | Supply month as YYYY-MM for days worked, total hours and overtime. |
+| GET | /attendance/team | Admin view for an optional date in YYYY-MM-DD format. Defaults to today. |
+| POST, GET | /tasks/:id/time-entries | Log startedAt, endedAt and an optional note, or list the task's entries. |
+| PATCH, DELETE | /time-entries/:id | Change timestamps or note, or remove your own entry. |
+| GET | /tasks/:id/time-summary | Estimated, logged and remaining hours, plus entry count. |
+| GET | /projects/:id/time-summary | Project total and breakdowns by employee and calendar day. |
+
+The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
+
+## Test
+
+With the seeded API running, use Node.js 22 or newer on the host:
+
+```sh
+npm test
+```
+
+The HTTP smoke tests create and remove a project and exercise a new employee's attendance flow. Each run leaves that employee and attendance record in the local database. Set `API_URL` to test a different API address. Run `npm run build` after installing dependencies to check the TypeScript build.

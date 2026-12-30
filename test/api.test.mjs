@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+
+const base = process.env.API_URL ?? 'http://127.0.0.1:3000';
+
+async function request(method, path, status, token, body) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...(token && { authorization: 'Bearer ' + token }),
+      ...(body && { 'content-type': 'application/json' }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  const result = await response.text();
+  assert.equal(response.status, status, method + ' ' + path + ' ' + result);
+  return result ? JSON.parse(result) : undefined;
+}
+
+async function login(email, password = 'TeamboardDemo1') {
+  const result = await request('POST', '/auth/login', 200, null, { email, password });
+  return result.accessToken;
+}
+
+test('project, task and time entry lifecycle', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'Interview workspace' });
+  const path = '/projects/' + project.id;
+  try {
+    assert.equal((await request('GET', path, 200, token)).name, project.name);
+    await request('PATCH', path, 200, token, { name: 'Sprint planning' });
+    const task = await request('POST', '/tasks', 201, token, {
+      projectId: project.id, title: 'Review onboarding', estimatedHours: 4,
+    });
+    const taskPath = '/tasks/' + task.id;
+    await request('PATCH', taskPath, 200, token, { status: 'in_progress' });
+    const page = await request('GET', path + '/tasks?page=1&limit=5', 200, token);
+    assert.deepEqual(page.items.map(row => row.id), [task.id]);
+    assert.equal((await request('GET', taskPath, 200, token)).status, 'in_progress');
+    const entry = await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Review',
+    });
+    const entryPath = '/time-entries/' + entry.id;
+    await request('PATCH', entryPath, 200, token, { note: 'Reviewed checklist' });
+    const entries = await request('GET', taskPath + '/time-entries', 200, token);
+    assert.equal(entries[0].note, 'Reviewed checklist');
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).entryCount, 1);
+    assert.equal((await request('GET', path + '/time-summary', 200, token)).perDay.length, 1);
+    await request('DELETE', entryPath, 204, token);
+    assert.deepEqual(await request('GET', taskPath + '/time-entries', 200, token), []);
+    await request('DELETE', taskPath, 204, token);
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});
+
+test('registration, personal attendance and team view', async () => {
+  const email = 'smoke-' + randomUUID() + '@teamboard.test';
+  const password = randomUUID();
+  await request('POST', '/auth/register', 201, null, { email, password });
+  const token = await login(email, password);
+  const record = await request('POST', '/attendance/clock-in', 201, token);
+  const closed = await request('POST', '/attendance/clock-out', 201, token);
+  assert.equal(closed.id, record.id);
+  assert.ok(closed.clockOut);
+  const mine = await request('GET', '/attendance/me', 200, token);
+  assert.equal(mine.length, 1);
+  const month = record.workDate.slice(0, 7);
+  assert.equal((await request('GET', '/attendance/summary?month=' + month, 200, token)).daysWorked, 1);
+  const teamPath = '/attendance/team?date=' + record.workDate;
+  await request('GET', teamPath, 403, token);
+  const admin = await login('admin@teamboard.test');
+  assert.ok((await request('GET', teamPath, 200, admin)).some(row => row.id === record.id));
+});
+
+test('seeded workspaces and project membership', async () => {
+  const admin = await login('admin@teamboard.test');
+  const employee = await login('sam@teamboard.test');
+  const projects = await request('GET', '/projects', 200, admin);
+  const portal = projects.find(project => project.name === 'Employee portal');
+  assert.ok(portal);
+  const path = '/projects/' + portal.id;
+  const page = await request('GET', path + '/tasks?page=1&limit=1', 200, admin);
+  assert.equal(page.items.length, 1);
+  const task = page.items[0];
+  const taskPath = '/tasks/' + task.id;
+  await request('GET', path, 401);
+  await request('GET', path, 404, employee);
+  await request('GET', taskPath, 404, employee);
+  await request('GET', path + '/tasks?page=0', 400, admin);
+  await request('GET', path + '/tasks?limit=101', 400, admin);
+  await request('GET', taskPath + '/time-entries', 200, employee);
+  const summary = await request('GET', taskPath + '/time-summary', 200, employee);
+  assert.equal(summary.taskId, task.id);
+});
