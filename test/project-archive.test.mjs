@@ -107,6 +107,10 @@ function createTracking({ archivedAt }) {
     hours: 1,
     note: '',
     deletedAt: null,
+    approvalStatus: 'rejected',
+    reviewReason: 'Needs correction',
+    reviewedById: 99,
+    reviewedAt: new Date('2025-03-10T08:00:00Z'),
   };
   const task = { id: 10, project: { archivedAt } };
   const manager = {
@@ -115,6 +119,11 @@ function createTracking({ archivedAt }) {
       counters.edited += 1;
       Object.assign(entry, value);
       return value;
+    },
+    update: async (_entity, _where, changes) => {
+      counters.removed += 1;
+      Object.assign(entry, changes);
+      return { affected: 1 };
     },
   };
   const entries = {
@@ -133,7 +142,7 @@ function createTracking({ archivedAt }) {
   const tasks = { findOne: async () => task };
   const service = new TrackingService(entries, tasks, {});
   service.accessibleTask = async () => task;
-  return { service, counters };
+  return { service, counters, setApprovalStatus: status => { entry.approvalStatus = status; } };
 }
 
 test('archived task time entries remain readable but cannot be added, edited, or removed', async () => {
@@ -155,13 +164,14 @@ test('archived task time entries remain readable but cannot be added, edited, or
 });
 
 test('restored project allows time-entry writes again', async () => {
-  const { service, counters } = createTracking({ archivedAt: null });
+  const { service, counters, setApprovalStatus } = createTracking({ archivedAt: null });
 
   await service.add(8, 10, {
     startedAt: '2025-03-10T09:00:00Z',
     endedAt: '2025-03-10T10:00:00Z',
   });
   await service.edit(8, 20, { note: 'Updated' });
+  setApprovalStatus('rejected');
   await service.remove(8, 20);
 
   assert.deepEqual(counters, { added: 1, edited: 1, removed: 1 });

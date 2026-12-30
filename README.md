@@ -64,12 +64,15 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET | /attendance/me | Personal records with optional from and to dates in YYYY-MM-DD format. |
 | GET | /attendance/summary | Supply month as YYYY-MM for days worked, total hours and overtime. |
 | GET | /attendance/team | Admin view for an optional date in YYYY-MM-DD format. Defaults to today. |
-| POST, GET | /tasks/:id/time-entries | Log startedAt, endedAt and an optional note, or list the task's entries. |
-| PATCH, DELETE | /time-entries/:id | Change timestamps or note, or remove your own entry. |
+| POST, GET | /tasks/:id/time-entries | Log a pending entry with startedAt, endedAt and an optional note, or list the task's entries and review state. |
+| GET, POST | /time-entries/pending, /time-entries/:id/approve, /time-entries/:id/reject | Admin-only pending review queue and approval decisions; rejection requires a reason. |
+| PATCH, DELETE | /time-entries/:id | Edit and resubmit or remove your own rejected entry; pending and approved entries are read-only to employees. |
 | GET | /tasks/:id/time-summary | Estimated, logged and remaining hours, plus entry count. |
 | GET | /projects/:id/time-summary | Project total and breakdowns by employee and calendar day. |
 
 The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
+
+New time entries are pending until an admin approves them; only approved, non-deleted entries count in summaries. The approval migration backfills existing entries as approved. Employees can revise or delete rejected entries; editing one resubmits it and clears its prior review decision.
 
 ## Test
 

@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { BoardService } from '../board/board.service';
@@ -48,7 +54,8 @@ export class TrackingService {
     const startedAt = new Date(dto.startedAt);
     const endedAt = new Date(dto.endedAt);
     return this.entries.save({ employeeId, taskId, startedAt, endedAt, hours: duration(startedAt, endedAt),
-      note: dto.note ?? '', deletedAt: null });
+      note: dto.note ?? '', deletedAt: null, approvalStatus: 'pending',
+      reviewReason: null, reviewedById: null, reviewedAt: null });
   }
 
   async list(userId: number, taskId: number) {
@@ -62,27 +69,85 @@ export class TrackingService {
         lock: { mode: 'pessimistic_write' } });
       if (!entry) throw new NotFoundException('Entry unavailable');
       await this.writableTask(entry.taskId);
+      if (entry.approvalStatus !== 'rejected') {
+        throw new ForbiddenException('Only rejected time entries can be edited');
+      }
       if (dto.startedAt) entry.startedAt = new Date(dto.startedAt);
       if (dto.endedAt) entry.endedAt = new Date(dto.endedAt);
       if (dto.note !== undefined) entry.note = dto.note;
       entry.hours = duration(entry.startedAt, entry.endedAt);
+      entry.approvalStatus = 'pending';
+      entry.reviewReason = null;
+      entry.reviewedById = null;
+      entry.reviewedAt = null;
       return manager.save(entry);
     });
   }
 
   async remove(employeeId: number, id: number) {
-    const entry = await this.entries.findOneBy({ id, employeeId, deletedAt: IsNull() });
-    if (!entry) throw new NotFoundException('Entry unavailable');
-    await this.writableTask(entry.taskId);
-    const result = await this.entries.update({ id, employeeId, deletedAt: IsNull() }, { deletedAt: new Date() });
-    if (!result.affected) throw new NotFoundException('Entry unavailable');
+    return this.entries.manager.transaction(async manager => {
+      const entry = await manager.findOne(TimeEntry, {
+        where: { id, employeeId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!entry) throw new NotFoundException('Entry unavailable');
+      await this.writableTask(entry.taskId);
+      if (entry.approvalStatus !== 'rejected') {
+        throw new ForbiddenException('Only rejected time entries can be deleted');
+      }
+      const result = await manager.update(
+        TimeEntry,
+        { id, employeeId, deletedAt: IsNull() },
+        { deletedAt: new Date() },
+      );
+      if (!result.affected) throw new NotFoundException('Entry unavailable');
+    });
+  }
+
+  pendingEntries() {
+    return this.entries.find({
+      where: { approvalStatus: 'pending', deletedAt: IsNull() },
+      relations: { employee: true, task: true },
+      order: { startedAt: 'ASC', id: 'ASC' },
+    });
+  }
+
+  approveEntry(reviewerId: number, id: number) {
+    return this.decideEntry(reviewerId, id, 'approved');
+  }
+
+  rejectEntry(reviewerId: number, id: number, reason: string) {
+    if (!reason?.trim()) throw new BadRequestException('A rejection reason is required');
+    return this.decideEntry(reviewerId, id, 'rejected', reason.trim());
+  }
+
+  private decideEntry(reviewerId: number, id: number, status: 'approved' | 'rejected', reason?: string) {
+    return this.entries.manager.transaction(async manager => {
+      const entry = await manager.findOne(TimeEntry, {
+        where: { id, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!entry) throw new NotFoundException('Time entry unavailable');
+      if (entry.approvalStatus !== 'pending') throw new ConflictException('Time entry already reviewed');
+      const reviewReason = status === 'rejected' ? reason?.trim() : null;
+      if (status === 'rejected' && !reviewReason) {
+        throw new BadRequestException('A rejection reason is required');
+      }
+      entry.approvalStatus = status;
+      entry.reviewReason = reviewReason ?? null;
+      entry.reviewedById = reviewerId;
+      entry.reviewedAt = new Date();
+      return manager.save(entry);
+    });
   }
 
   async taskSummary(userId: number, taskId: number) {
     const task = await this.accessibleTask(userId, taskId);
     const totals = await this.entries.createQueryBuilder('e')
       .select('COALESCE(SUM(e.hours), 0)', 'hours').addSelect('COUNT(*)', 'count')
-      .where('e.taskId = :taskId', { taskId }).andWhere('e.deletedAt IS NULL').getRawOne();
+      .where('e.taskId = :taskId', { taskId })
+      .andWhere('e.deletedAt IS NULL')
+      .andWhere("e.approvalStatus = 'approved'").getRawOne();
     const totalLoggedHours = Number(totals.hours);
     return { taskId, estimatedHours: task.estimatedHours, totalLoggedHours,
       remainingHours: (task.estimatedHours ?? 0) - totalLoggedHours, entryCount: Number(totals.count) };
@@ -95,7 +160,9 @@ export class TrackingService {
       .select('e.employeeId', 'employeeId')
       .addSelect("to_char(e.startedAt, 'YYYY-MM-DD')", 'date')
       .addSelect('SUM(e.hours)', 'hours')
-      .where('t.projectId = :projectId', { projectId }).andWhere('e.deletedAt IS NULL')
+      .where('t.projectId = :projectId', { projectId })
+      .andWhere('e.deletedAt IS NULL')
+      .andWhere("e.approvalStatus = 'approved'")
       .groupBy('e.employeeId').addGroupBy("to_char(e.startedAt, 'YYYY-MM-DD')")
       .orderBy('date', 'ASC').getRawMany();
     const employees = new Map<number | null, number>();

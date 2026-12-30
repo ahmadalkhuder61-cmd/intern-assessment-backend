@@ -1,6 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { Actor, Identity } from '../auth/identity';
-import { EntryInput, EntryPatch } from './tracking.dto';
+import { EntryInput, EntryPatch, EntryRejection } from './tracking.dto';
 import { TrackingService } from './tracking.service';
 
 @Controller()
@@ -25,6 +36,28 @@ export class TrackingController {
   @Delete('time-entries/:id') @HttpCode(204)
   remove(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
     return this.tracking.remove(user.sub, id);
+  }
+
+  @Get('time-entries/pending')
+  pending(@Actor() user: Identity) {
+    if (user.role !== 'admin') throw new ForbiddenException();
+    return this.tracking.pendingEntries();
+  }
+
+  @Post('time-entries/:id/approve') @HttpCode(200)
+  approve(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
+    if (user.role !== 'admin') throw new ForbiddenException();
+    return this.tracking.approveEntry(user.sub, id);
+  }
+
+  @Post('time-entries/:id/reject') @HttpCode(200)
+  reject(
+    @Actor() user: Identity,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EntryRejection,
+  ) {
+    if (user.role !== 'admin') throw new ForbiddenException();
+    return this.tracking.rejectEntry(user.sub, id, dto.reason);
   }
 
   @Get('tasks/:id/time-summary')

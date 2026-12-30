@@ -71,22 +71,61 @@ test('project, task and time entry lifecycle', async () => {
       startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Review',
     });
     const entryPath = '/time-entries/' + entry.id;
-    await request('PATCH', entryPath, 200, token, { note: 'Reviewed checklist' });
+    assert.equal(entry.approvalStatus, 'pending');
+    await request('PATCH', entryPath, 403, token, { note: 'Pending entries cannot be edited' });
+    await request('DELETE', entryPath, 403, token);
+    await request('GET', '/time-entries/pending', 403, employeeToken);
+    await request('POST', entryPath + '/approve', 403, employeeToken);
+    await request('POST', entryPath + '/reject', 403, employeeToken, { reason: 'Denied' });
+    assert.ok((await request('GET', '/time-entries/pending', 200, token))
+      .some(item => item.id === entry.id));
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).totalLoggedHours, 0);
+    const approvedEntry = await request('POST', entryPath + '/approve', 200, token);
+    assert.equal(approvedEntry.approvalStatus, 'approved');
+    assert.equal(approvedEntry.reviewedById, adminId);
+    assert.ok(approvedEntry.reviewedAt);
+    await request('PATCH', entryPath, 403, token, { note: 'Approved entries cannot be edited' });
+    await request('DELETE', entryPath, 403, token);
     const entries = await request('GET', taskPath + '/time-entries', 200, token);
-    assert.equal(entries[0].note, 'Reviewed checklist');
+    assert.equal(entries[0].approvalStatus, 'approved');
     const taskSummary = await request('GET', taskPath + '/time-summary', 200, token);
     assert.equal(taskSummary.totalLoggedHours, 1);
     assert.equal(taskSummary.entryCount, 1);
     const projectSummary = await request('GET', path + '/time-summary', 200, token);
     assert.equal(projectSummary.totalLoggedHours, 1);
     assert.equal(projectSummary.perDay.length, 1);
-    await request('DELETE', entryPath, 204, token);
-    assert.deepEqual(await request('GET', taskPath + '/time-entries', 200, token), []);
-    const deletedTaskSummary = await request('GET', taskPath + '/time-summary', 200, token);
-    assert.equal(deletedTaskSummary.totalLoggedHours, 0);
-    assert.equal(deletedTaskSummary.entryCount, 0);
-    const deletedProjectSummary = await request('GET', path + '/time-summary', 200, token);
-    assert.equal(deletedProjectSummary.totalLoggedHours, 0);
+    const rejectedEntry = await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-11T09:00:00Z', endedAt: '2025-03-11T10:00:00Z', note: 'Rejected',
+    });
+    await request('POST', '/time-entries/' + rejectedEntry.id + '/reject', 400, token, {});
+    const rejected = await request('POST', '/time-entries/' + rejectedEntry.id + '/reject', 200, token, {
+      reason: 'Incorrect timestamps',
+    });
+    assert.equal(rejected.approvalStatus, 'rejected');
+    assert.equal(rejected.reviewReason, 'Incorrect timestamps');
+    await request('PATCH', '/time-entries/' + rejectedEntry.id, 200, token, { note: 'Corrected timestamps' });
+    const resubmitted = (await request('GET', taskPath + '/time-entries', 200, token))
+      .find(item => item.id === rejectedEntry.id);
+    assert.equal(resubmitted.approvalStatus, 'pending');
+    assert.equal(resubmitted.reviewReason, null);
+    assert.equal(resubmitted.reviewedById, null);
+    assert.equal(resubmitted.reviewedAt, null);
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).totalLoggedHours, 1);
+    const resubmittedApproval = await request(
+      'POST', '/time-entries/' + rejectedEntry.id + '/approve', 200, token,
+    );
+    assert.equal(resubmittedApproval.approvalStatus, 'approved');
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).totalLoggedHours, 2);
+    const deletableEntry = await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-12T09:00:00Z', endedAt: '2025-03-12T10:00:00Z', note: 'Rejected entry',
+    });
+    await request('POST', '/time-entries/' + deletableEntry.id + '/reject', 200, token, {
+      reason: 'Remove after rejection',
+    });
+    await request('DELETE', '/time-entries/' + deletableEntry.id, 204, token);
+    const remaining = await request('GET', taskPath + '/time-entries', 200, token);
+    assert.deepEqual(remaining.map(item => item.id).sort((a, b) => a - b), [entry.id, rejectedEntry.id]);
+    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).totalLoggedHours, 2);
     await request('DELETE', taskPath, 204, token);
   } finally {
     await request('DELETE', path, 204, token);
@@ -164,6 +203,7 @@ test('archived projects remain readable and become writable after restoration', 
   const entry = await request('POST', taskPath + '/time-entries', 201, employee, {
     startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Before archive',
   });
+  await request('POST', `/time-entries/${entry.id}/approve`, 200, admin);
   const entryPath = '/time-entries/' + entry.id;
   let deleted = false;
 
@@ -205,8 +245,7 @@ test('archived projects remain readable and become writable after restoration', 
     const restoredEntry = await request('POST', taskPath + '/time-entries', 201, employee, {
       startedAt: '2025-03-12T09:00:00Z', endedAt: '2025-03-12T10:00:00Z',
     });
-    await request('PATCH', '/time-entries/' + restoredEntry.id, 200, employee, { note: 'Writable edit' });
-    await request('DELETE', '/time-entries/' + restoredEntry.id, 204, employee);
+    assert.equal(restoredEntry.approvalStatus, 'pending');
     await request('DELETE', projectPath, 204, admin);
     deleted = true;
   } finally {

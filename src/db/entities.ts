@@ -66,6 +66,7 @@ export class AttendanceCorrection {
 }
 
 @Entity()
+@Index('IDX_time_entry_approval_status', ['approvalStatus'])
 export class TimeEntry {
   @PrimaryGeneratedColumn() id: number;
   @Index() @Column() taskId: number;
@@ -77,4 +78,11 @@ export class TimeEntry {
   @Column({ type: 'double precision' }) hours: number;
   @Column({ default: '' }) note: string;
   @Column({ type: 'timestamptz', nullable: true }) deletedAt: Date | null;
+  @Column({ type: 'varchar', default: 'approved' }) approvalStatus: TimeEntryApprovalStatus;
+  @Column({ type: 'text', nullable: true }) reviewReason: string | null;
+  @Column({ type: 'integer', nullable: true }) reviewedById: number | null;
+  @ManyToOne(() => User, { nullable: true }) @JoinColumn({ name: 'reviewedById' }) reviewer: User | null;
+  @Column({ type: 'timestamptz', nullable: true }) reviewedAt: Date | null;
 }
+
+export type TimeEntryApprovalStatus = 'pending' | 'approved' | 'rejected';

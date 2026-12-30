@@ -10,11 +10,20 @@ function createService() {
   const entries = [
     {
       taskId: 12, projectId: 5, employeeId: 8, assigneeId: 3,
-      startedAt: new Date('2025-03-10T09:00:00Z'), hours: 1, deletedAt: null,
+      startedAt: new Date('2025-03-10T09:00:00Z'), hours: 1, deletedAt: null, approvalStatus: 'approved',
     },
     {
       taskId: 12, projectId: 5, employeeId: 3, assigneeId: 3,
       startedAt: new Date('2025-03-10T10:00:00Z'), hours: 3, deletedAt: new Date('2025-03-11T00:00:00Z'),
+      approvalStatus: 'approved',
+    },
+    {
+      taskId: 12, projectId: 5, employeeId: 8, assigneeId: 3,
+      startedAt: new Date('2025-03-10T11:00:00Z'), hours: 2, deletedAt: null, approvalStatus: 'pending',
+    },
+    {
+      taskId: 12, projectId: 5, employeeId: 8, assigneeId: 3,
+      startedAt: new Date('2025-03-10T12:00:00Z'), hours: 4, deletedAt: null, approvalStatus: 'rejected',
     },
   ];
 
@@ -47,6 +56,7 @@ function createService() {
             if (condition === 'e.taskId = :taskId') return entry.taskId === parameters.taskId;
             if (condition === 't.projectId = :projectId') return entry.projectId === parameters.projectId;
             if (condition === 'e.deletedAt IS NULL') return entry.deletedAt === null;
+            if (condition === "e.approvalStatus = 'approved'") return entry.approvalStatus === 'approved';
             throw new Error(`Unexpected query predicate: ${condition}`);
           }));
         },
@@ -77,13 +87,13 @@ function createService() {
   return service;
 }
 
-test('task summary omits soft-deleted hours and entries', async () => {
+test('task summary counts only approved, non-deleted hours and entries', async () => {
   const summary = await createService().taskSummary(3, 12);
   assert.equal(summary.totalLoggedHours, 1);
   assert.equal(summary.entryCount, 1);
 });
 
-test('project summary omits soft-deleted hours', async () => {
+test('project summary counts only approved, non-deleted hours', async () => {
   const summary = await createService().projectSummary(3, 5);
   assert.equal(summary.totalLoggedHours, 1);
   assert.deepEqual(summary.perEmployee, [{ employeeId: 8, hours: 1 }]);
