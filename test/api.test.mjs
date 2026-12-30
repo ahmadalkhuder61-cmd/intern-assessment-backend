@@ -81,6 +81,9 @@ test('registration, personal attendance and team view', async () => {
   const closed = await request('POST', '/attendance/clock-out', 201, token);
   assert.equal(closed.id, record.id);
   assert.ok(closed.clockOut);
+  const sameDay = await request('GET',
+    `/attendance/me?from=${record.workDate}&to=${record.workDate}`, 200, token);
+  assert.deepEqual(sameDay.map(row => row.id), [record.id]);
   await request('POST', '/attendance/clock-out', 404, token);
   const afterRepeatedClockOut = await request('GET', '/attendance/me', 200, token);
   assert.equal(afterRepeatedClockOut.length, 1);

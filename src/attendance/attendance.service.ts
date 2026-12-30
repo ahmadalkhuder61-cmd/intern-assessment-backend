@@ -31,9 +31,9 @@ export class AttendanceService {
   mine(employeeId: number, { from, to }: RangeQuery) {
     if (from && to && from > to) throw new BadRequestException('Invalid date range');
     const qb = this.records.createQueryBuilder('a').where('a.employeeId = :employeeId', { employeeId });
-    if (from && to) qb.andWhere('a.clockIn BETWEEN :from AND :to', { from, to });
-    else if (from) qb.andWhere('a.clockIn >= :from', { from });
-    else if (to) qb.andWhere('a.clockIn <= :to', { to });
+    if (from && to) qb.andWhere('a.workDate BETWEEN :from AND :to', { from, to });
+    else if (from) qb.andWhere('a.workDate >= :from', { from });
+    else if (to) qb.andWhere('a.workDate <= :to', { to });
     return qb.orderBy('a.clockIn', 'DESC').getMany();
   }
 
