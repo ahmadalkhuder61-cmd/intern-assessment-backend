@@ -45,10 +45,19 @@ test('project, task and time entry lifecycle', async () => {
     await request('PATCH', entryPath, 200, token, { note: 'Reviewed checklist' });
     const entries = await request('GET', taskPath + '/time-entries', 200, token);
     assert.equal(entries[0].note, 'Reviewed checklist');
-    assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).entryCount, 1);
-    assert.equal((await request('GET', path + '/time-summary', 200, token)).perDay.length, 1);
+    const taskSummary = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(taskSummary.totalLoggedHours, 1);
+    assert.equal(taskSummary.entryCount, 1);
+    const projectSummary = await request('GET', path + '/time-summary', 200, token);
+    assert.equal(projectSummary.totalLoggedHours, 1);
+    assert.equal(projectSummary.perDay.length, 1);
     await request('DELETE', entryPath, 204, token);
     assert.deepEqual(await request('GET', taskPath + '/time-entries', 200, token), []);
+    const deletedTaskSummary = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(deletedTaskSummary.totalLoggedHours, 0);
+    assert.equal(deletedTaskSummary.entryCount, 0);
+    const deletedProjectSummary = await request('GET', path + '/time-summary', 200, token);
+    assert.equal(deletedProjectSummary.totalLoggedHours, 0);
     await request('DELETE', taskPath, 204, token);
   } finally {
     await request('DELETE', path, 204, token);

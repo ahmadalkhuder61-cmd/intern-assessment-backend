@@ -67,7 +67,7 @@ export class TrackingService {
     const task = await this.accessibleTask(userId, taskId);
     const totals = await this.entries.createQueryBuilder('e')
       .select('COALESCE(SUM(e.hours), 0)', 'hours').addSelect('COUNT(*)', 'count')
-      .where('e.taskId = :taskId', { taskId }).getRawOne();
+      .where('e.taskId = :taskId', { taskId }).andWhere('e.deletedAt IS NULL').getRawOne();
     const totalLoggedHours = Number(totals.hours);
     return { taskId, estimatedHours: task.estimatedHours, totalLoggedHours,
       remainingHours: (task.estimatedHours ?? 0) - totalLoggedHours, entryCount: Number(totals.count) };
@@ -80,7 +80,7 @@ export class TrackingService {
       .select('t.assigneeId', 'employeeId')
       .addSelect("to_char(e.startedAt, 'YYYY-MM-DD')", 'date')
       .addSelect('SUM(e.hours)', 'hours')
-      .where('t.projectId = :projectId', { projectId })
+      .where('t.projectId = :projectId', { projectId }).andWhere('e.deletedAt IS NULL')
       .groupBy('t.assigneeId').addGroupBy("to_char(e.startedAt, 'YYYY-MM-DD')")
       .orderBy('date', 'ASC').getRawMany();
     const employees = new Map<number | null, number>();
