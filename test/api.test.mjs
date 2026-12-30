@@ -30,11 +30,17 @@ test('project, task and time entry lifecycle', async () => {
   try {
     assert.equal((await request('GET', path, 200, token)).name, project.name);
     await request('PATCH', path, 200, token, { name: 'Sprint planning' });
+    await request('POST', '/tasks', 400, token, {
+      projectId: project.id, title: 'Unsupported status', status: 'blocked',
+    });
     const task = await request('POST', '/tasks', 201, token, {
-      projectId: project.id, title: 'Review onboarding', estimatedHours: 4,
+      projectId: project.id, title: 'Review onboarding', status: 'todo', estimatedHours: 4,
     });
     const taskPath = '/tasks/' + task.id;
-    await request('PATCH', taskPath, 200, token, { status: 'in_progress' });
+    await request('PATCH', taskPath, 400, token, { status: 'blocked' });
+    for (const status of ['todo', 'done', 'in_progress']) {
+      await request('PATCH', taskPath, 200, token, { status });
+    }
     const page = await request('GET', path + '/tasks?page=1&limit=5', 200, token);
     assert.deepEqual(page.items.map(row => row.id), [task.id]);
     assert.equal((await request('GET', taskPath, 200, token)).status, 'in_progress');

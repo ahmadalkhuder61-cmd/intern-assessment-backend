@@ -9,7 +9,7 @@ export class ProjectInput {
 export class TaskInput {
   @IsInt() @Min(1) projectId: number;
   @IsString() @Length(1, 200) title: string;
-  @ValidateIf((_, v) => v !== undefined) @IsString() @Length(1, 50) status?: string;
+  @ValidateIf((_, v) => v !== undefined) @IsIn(['todo', 'in_progress', 'done']) status?: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(['low', 'normal', 'high']) priority?: string;
   @IsOptional() @IsNumber() @Min(0) estimatedHours?: number | null;
 }
