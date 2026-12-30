@@ -31,10 +31,11 @@ test('development app initialization keeps the temporary JWT secret fallback', (
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('production seed preflight rejects a missing secret before database access', () => {
+test('production seed is refused before database access', () => {
   const env = { ...process.env, NODE_ENV: 'production' };
   delete env.JWT_SECRET;
+  env.DATABASE_URL = 'postgres://teamboard:teamboard@127.0.0.1:1/teamboard';
   const result = importEntry(env, 'seed');
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /JWT_SECRET must be set to a non-empty value when NODE_ENV=production/);
+  assert.match(result.stderr, /Demo seeding is disabled in production/);
 });

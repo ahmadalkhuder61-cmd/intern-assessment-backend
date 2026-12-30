@@ -13,4 +13,4 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 3000
-CMD ["sh", "-c", "if [ \"$NODE_ENV\" = production ]; then npm run migration:run:prod && node dist/seed.js && exec node dist/main.js; else node dist/seed.js && exec node dist/main.js; fi"]
+CMD ["sh", "-c", "if [ \"$NODE_ENV\" = production ]; then npm run migration:run:prod && exec node dist/main.js; else node dist/seed.js && exec node dist/main.js; fi"]

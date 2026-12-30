@@ -1,6 +1,5 @@
 import { hash } from 'bcrypt';
 import { DataSource, EntityManager } from 'typeorm';
-import { assertJwtSecretConfigured } from './auth/jwt-secret';
 import { db } from './db/config';
 import { Attendance, Project, Task, TimeEntry, User } from './db/entities';
 import { attendanceWorkDate } from './attendance/attendance-date';
@@ -66,7 +65,9 @@ async function seed(manager: EntityManager) {
 }
 
 async function main() {
-  assertJwtSecretConfigured();
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seeding is disabled in production');
+  }
   const source = await new DataSource(db).initialize();
   try {
     await source.transaction(seed);
