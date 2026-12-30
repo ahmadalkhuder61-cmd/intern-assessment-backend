@@ -77,11 +77,11 @@ export class TrackingService {
     await this.board.project(userId, projectId);
     const rows = await this.entries.createQueryBuilder('e')
       .innerJoin('e.task', 't')
-      .select('t.assigneeId', 'employeeId')
+      .select('e.employeeId', 'employeeId')
       .addSelect("to_char(e.startedAt, 'YYYY-MM-DD')", 'date')
       .addSelect('SUM(e.hours)', 'hours')
       .where('t.projectId = :projectId', { projectId }).andWhere('e.deletedAt IS NULL')
-      .groupBy('t.assigneeId').addGroupBy("to_char(e.startedAt, 'YYYY-MM-DD')")
+      .groupBy('e.employeeId').addGroupBy("to_char(e.startedAt, 'YYYY-MM-DD')")
       .orderBy('date', 'ASC').getRawMany();
     const employees = new Map<number | null, number>();
     const days = new Map<string, number>();

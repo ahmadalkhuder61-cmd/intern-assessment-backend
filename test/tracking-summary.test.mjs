@@ -9,7 +9,7 @@ const { TrackingService } = require('../src/tracking/tracking.service.ts');
 function createService() {
   const entries = [
     {
-      taskId: 12, projectId: 5, employeeId: 3, assigneeId: 3,
+      taskId: 12, projectId: 5, employeeId: 8, assigneeId: 3,
       startedAt: new Date('2025-03-10T09:00:00Z'), hours: 1, deletedAt: null,
     },
     {
@@ -22,7 +22,10 @@ function createService() {
     createQueryBuilder() {
       const predicates = [];
       const builder = {
-        select() { return this; },
+        select(expression, alias) {
+          if (alias === 'employeeId') this.employeeExpression = expression;
+          return this;
+        },
         addSelect() { return this; },
         innerJoin() { return this; },
         where(condition, parameters) {
@@ -33,7 +36,10 @@ function createService() {
           predicates.push({ condition, parameters });
           return this;
         },
-        groupBy() { return this; },
+        groupBy(expression) {
+          this.employeeGroupExpression = expression;
+          return this;
+        },
         addGroupBy() { return this; },
         orderBy() { return this; },
         matchingEntries() {
@@ -54,7 +60,10 @@ function createService() {
         async getRawMany() {
           const matches = this.matchingEntries();
           return [{
-            employeeId: matches[0]?.assigneeId,
+            employeeId: this.employeeExpression === 'e.employeeId' &&
+              this.employeeGroupExpression === 'e.employeeId'
+              ? matches[0]?.employeeId
+              : matches[0]?.assigneeId,
             date: matches[0]?.startedAt.toISOString().slice(0, 10),
             hours: String(matches.reduce((total, entry) => total + entry.hours, 0)),
           }];
@@ -77,4 +86,5 @@ test('task summary omits soft-deleted hours and entries', async () => {
 test('project summary omits soft-deleted hours', async () => {
   const summary = await createService().projectSummary(3, 5);
   assert.equal(summary.totalLoggedHours, 1);
+  assert.deepEqual(summary.perEmployee, [{ employeeId: 8, hours: 1 }]);
 });
