@@ -1,5 +1,6 @@
-import { Body, ConflictException, Controller, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, ConflictException, Controller, HttpCode, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, Length } from 'class-validator';
@@ -22,7 +23,8 @@ export class AuthController {
     private readonly jwt: JwtService,
   ) {}
 
-  @Public() @Post('register')
+  @Public() @UseGuards(ThrottlerGuard) @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 60 * 60 * 1000 } })
   async register(@Body() dto: Credentials) {
     try {
       const user = await this.users.save({
@@ -38,7 +40,7 @@ export class AuthController {
     }
   }
 
-  @Public() @Post('login') @HttpCode(200)
+  @Public() @UseGuards(ThrottlerGuard) @Post('login') @HttpCode(200)
   async login(@Body() dto: Credentials) {
     const user = await this.users.findOne({
       where: { email: dto.email },

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { getJwtSecret } from './auth/jwt-secret';
 import { db } from './db/config';
@@ -23,6 +24,7 @@ import { TrackingService } from './tracking/tracking.service';
       secret: getJwtSecret(),
       signOptions: { expiresIn: '8h' },
     }),
+    ThrottlerModule.forRoot([{ ttl: 15 * 60 * 1000, limit: 10 }]),
   ],
   controllers: [AuthController, ProjectsController, TasksController, AttendanceController, TrackingController],
   providers: [BoardService, AttendanceService, TrackingService, { provide: APP_GUARD, useClass: AuthGuard }],

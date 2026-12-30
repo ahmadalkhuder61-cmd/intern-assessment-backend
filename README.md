@@ -72,6 +72,8 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 
 The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
 
+Login is limited to 10 attempts per IP in 15 minutes, and registration to 5 attempts per IP in one hour. Limits are stored in process memory and reset when the API restarts; they are not shared across multiple API instances. The app uses Express `req.ip` and does not trust `X-Forwarded-For` by default. Behind a reverse proxy, requests will share the proxy IP until Express `trust proxy` is explicitly configured for the known proxy addresses or hop count; do not trust arbitrary forwarded headers.
+
 New time entries are pending until an admin approves them; only approved, non-deleted entries count in summaries. The approval migration backfills existing entries as approved. Employees can revise or delete rejected entries; editing one resubmits it and clears its prior review decision.
 
 ## Test
