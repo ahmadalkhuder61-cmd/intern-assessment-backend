@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
-import { Project, Task } from '../db/entities';
+import { Project, Task, User } from '../db/entities';
 import { PageQuery, ProjectInput, TaskInput, TaskPatch } from './board.dto';
 
 @Injectable()
@@ -9,6 +9,7 @@ export class BoardService {
   constructor(
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Task) private readonly tasks: Repository<Task>,
+    @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
 
   async project(ownerId: number, id: number) {
@@ -51,7 +52,12 @@ export class BoardService {
   }
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
-    return this.tasks.save(Object.assign(await this.task(ownerId, id), dto));
+    const task = await this.task(ownerId, id);
+    if (dto.assigneeId !== undefined && dto.assigneeId !== null) {
+      const employee = await this.users.findOneBy({ id: dto.assigneeId, role: 'employee' });
+      if (!employee) throw new BadRequestException('Assignee must be an existing employee');
+    }
+    return this.tasks.save(Object.assign(task, dto));
   }
 
   async deleteTask(ownerId: number, id: number) {

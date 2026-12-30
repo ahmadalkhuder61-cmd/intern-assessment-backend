@@ -37,6 +37,20 @@ test('project, task and time entry lifecycle', async () => {
       projectId: project.id, title: 'Review onboarding', status: 'todo', estimatedHours: 4,
     });
     const taskPath = '/tasks/' + task.id;
+    const employeeEmail = 'assignment-' + randomUUID() + '@teamboard.test';
+    const employeePassword = randomUUID();
+    const employee = await request('POST', '/auth/register', 201, null, {
+      email: employeeEmail, password: employeePassword,
+    });
+    const employeeToken = await login(employeeEmail, employeePassword);
+    const adminId = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
+    await request('PATCH', taskPath, 400, token, { assigneeId: 2147483647 });
+    await request('PATCH', taskPath, 400, token, { assigneeId: adminId });
+    await request('PATCH', taskPath, 200, token, { assigneeId: employee.id });
+    assert.equal((await request('GET', taskPath, 200, token)).assigneeId, employee.id);
+    await request('PATCH', taskPath, 200, token, { assigneeId: null });
+    assert.equal((await request('GET', taskPath, 200, token)).assigneeId, null);
+    await request('PATCH', taskPath, 404, employeeToken, { assigneeId: employee.id });
     await request('PATCH', taskPath, 400, token, { status: 'blocked' });
     for (const status of ['todo', 'done', 'in_progress']) {
       await request('PATCH', taskPath, 200, token, { status });

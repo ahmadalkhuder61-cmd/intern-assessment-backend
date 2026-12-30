@@ -14,7 +14,9 @@ export class TaskInput {
   @IsOptional() @IsNumber() @Min(0) estimatedHours?: number | null;
 }
 
-export class TaskPatch extends PartialType(OmitType(TaskInput, ['projectId']), { skipNullProperties: false }) {}
+export class TaskPatch extends PartialType(OmitType(TaskInput, ['projectId']), { skipNullProperties: false }) {
+  @IsOptional() @IsInt() @Min(1) assigneeId?: number | null;
+}
 
 export class PageQuery {
   @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page = 1;
