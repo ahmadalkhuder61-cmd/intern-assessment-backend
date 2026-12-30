@@ -217,3 +217,80 @@ test('archived projects remain readable and become writable after restoration', 
     }
   }
 });
+
+test('attendance correction requests require ownership and admin review with an audit trail', async () => {
+  async function createEmployee() {
+    const email = 'correction-' + randomUUID() + '@teamboard.test';
+    const password = randomUUID();
+    const registered = await request('POST', '/auth/register', 201, null, { email, password });
+    return { id: registered.id, token: await login(email, password) };
+  }
+
+  const employee = await createEmployee();
+  const otherEmployee = await createEmployee();
+  const openRecord = await request('POST', '/attendance/clock-in', 201, employee.token);
+  await request('POST', `/attendance/${openRecord.id}/corrections`, 400, employee.token, {
+    proposedClockOut: '2026-01-01T10:00:00Z', reason: 'Still open',
+  });
+  const closedRecord = await request('POST', '/attendance/clock-out', 201, employee.token);
+  const proposedClockOut = new Date(Date.parse(closedRecord.clockIn) + 30000).toISOString();
+  const correctionPath = `/attendance/${closedRecord.id}/corrections`;
+  await request('POST', correctionPath, 400, employee.token, {
+    proposedClockOut: '2026-01-01T10:00:00', reason: 'Offset missing',
+  });
+  await request('POST', correctionPath, 400, employee.token, {
+    proposedClockOut: new Date(Date.parse(closedRecord.clockIn) - 1).toISOString(),
+    reason: 'Before clock-in',
+  });
+  await request('POST', correctionPath, 404, otherEmployee.token, {
+    proposedClockOut, reason: 'Not my record',
+  });
+
+  const pending = await request('POST', correctionPath, 201, employee.token, {
+    proposedClockOut, reason: 'Clock-out was recorded incorrectly',
+  });
+  assert.equal(pending.status, 'pending');
+  await request('POST', correctionPath, 409, employee.token, {
+    proposedClockOut, reason: 'Duplicate pending request',
+  });
+  await request('GET', '/attendance/corrections/pending', 403, employee.token);
+  await request('POST', `/attendance/corrections/${pending.id}/approve`, 403, employee.token);
+  await request('POST', `/attendance/corrections/${pending.id}/reject`, 403, employee.token);
+  await request('PATCH', `/attendance/corrections/${pending.id}`, 404, employee.token, {
+    proposedClockOut: '2026-01-01T10:30:00Z',
+  });
+
+  const admin = await login('admin@teamboard.test');
+  const adminId = JSON.parse(Buffer.from(admin.split('.')[1], 'base64url').toString()).sub;
+  assert.ok((await request('GET', '/attendance/corrections/pending', 200, admin))
+    .some(item => item.id === pending.id));
+  const approved = await request('POST', `/attendance/corrections/${pending.id}/approve`, 200, admin);
+  assert.equal(approved.status, 'approved');
+  assert.equal(approved.reviewedById, adminId);
+  assert.ok(approved.decidedAt);
+  const corrected = (await request('GET', '/attendance/me', 200, employee.token))
+    .find(record => record.id === closedRecord.id);
+  assert.equal(Date.parse(corrected.clockOut), Date.parse(proposedClockOut));
+  assert.ok(!(await request('GET', '/attendance/corrections/pending', 200, admin))
+    .some(item => item.id === pending.id));
+  await request('POST', `/attendance/corrections/${pending.id}/approve`, 409, admin);
+  await request('POST', `/attendance/corrections/${pending.id}/reject`, 409, admin);
+
+  const rejectedRecord = await request('POST', '/attendance/clock-in', 201, otherEmployee.token);
+  const closedRejectedRecord = await request('POST', '/attendance/clock-out', 201, otherEmployee.token);
+  const rejectedProposal = new Date(Date.parse(closedRejectedRecord.clockIn) + 30000).toISOString();
+  const rejectedRequest = await request(
+    'POST', `/attendance/${rejectedRecord.id}/corrections`, 201, otherEmployee.token,
+    { proposedClockOut: rejectedProposal, reason: 'Request to reject' },
+  );
+  const rejected = await request(
+    'POST', `/attendance/corrections/${rejectedRequest.id}/reject`, 200, admin,
+  );
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.reviewedById, adminId);
+  assert.ok(rejected.decidedAt);
+  const unchanged = (await request('GET', '/attendance/me', 200, otherEmployee.token))
+    .find(record => record.id === rejectedRecord.id);
+  assert.equal(unchanged.clockOut, closedRejectedRecord.clockOut);
+  await request('POST', `/attendance/corrections/${rejectedRequest.id}/reject`, 409, admin);
+});

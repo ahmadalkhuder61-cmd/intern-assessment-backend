@@ -59,6 +59,8 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, status, priority and estimatedHours. |
 | GET | /projects/:id/tasks | Query by page, limit, status and search. Returns items, total, page and limit. |
 | POST | /attendance/clock-in, /attendance/clock-out | Record the current timestamp for the signed-in employee. |
+| POST | /attendance/:attendanceId/corrections | Request a clock-out correction for your own closed attendance record with an offset timestamp and reason. |
+| GET, POST | /attendance/corrections/pending, /attendance/corrections/:id/approve, /attendance/corrections/:id/reject | Admin-only correction review queue and decisions. Approval applies the submitted timestamp unchanged. |
 | GET | /attendance/me | Personal records with optional from and to dates in YYYY-MM-DD format. |
 | GET | /attendance/summary | Supply month as YYYY-MM for days worked, total hours and overtime. |
 | GET | /attendance/team | Admin view for an optional date in YYYY-MM-DD format. Defaults to today. |

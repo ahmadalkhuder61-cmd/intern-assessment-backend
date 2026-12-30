@@ -35,19 +35,28 @@ test('schema synchronization is enabled in development and disabled in productio
   assert.equal(unspecified.stdout, 'false');
 });
 
-test('DataSource discovers initial migration and its current entity schema', async () => {
+test('DataSource discovers correction migration without changing the initial schema', async () => {
   const dataSource = require('../src/db/data-source.ts').default;
   await dataSource.buildMetadatas();
 
   assert.equal(dataSource.options.synchronize, false);
-  assert.deepEqual(dataSource.migrations.map(migration => migration.constructor.name), ['InitialSchema1767225600000']);
+  const initialMigration = dataSource.migrations.find(
+    migration => migration.constructor.name === 'InitialSchema1767225600000',
+  );
+  const correctionMigration = dataSource.migrations.find(
+    migration => migration.constructor.name === 'AddAttendanceCorrections1767225600001',
+  );
+  assert.ok(initialMigration);
+  assert.ok(correctionMigration);
 
-  const statements = [];
-  await dataSource.migrations[0].up({ query: async statement => statements.push(statement) });
-  const tables = statements.filter(statement => statement.includes('CREATE TABLE'));
-  assert.equal(tables.length, dataSource.entityMetadatas.length);
-  for (const metadata of dataSource.entityMetadatas) {
-    const table = tables.find(statement => statement.includes(`CREATE TABLE "${metadata.tableName}"`));
+  const initialStatements = [];
+  await initialMigration.up({ query: async statement => initialStatements.push(statement) });
+  const initialTables = initialStatements.filter(statement => statement.includes('CREATE TABLE'));
+  const initialEntities = dataSource.entityMetadatas.filter(metadata => metadata.tableName !== 'attendance_correction');
+  assert.equal(initialTables.length, initialEntities.length);
+  assert.equal(initialStatements.some(statement => statement.includes('CREATE TABLE "attendance_correction"')), false);
+  for (const metadata of initialEntities) {
+    const table = initialTables.find(statement => statement.includes(`CREATE TABLE "${metadata.tableName}"`));
     assert.ok(table, `Missing table ${metadata.tableName}`);
     for (const column of metadata.columns) {
       assert.ok(table.includes(`"${column.databaseName}"`), `Missing ${metadata.tableName}.${column.databaseName}`);
@@ -63,7 +72,27 @@ test('DataSource discovers initial migration and its current entity schema', asy
       assert.ok(table.includes(`CONSTRAINT "${unique.name}"`), `Missing ${unique.name}`);
     }
     for (const index of metadata.indices) {
-      assert.ok(statements.some(statement => statement.includes(`CREATE INDEX "${index.name}"`)), `Missing ${index.name}`);
+      assert.ok(initialStatements.some(statement => statement.includes(`CREATE INDEX "${index.name}"`)), `Missing ${index.name}`);
     }
   }
+
+  const correctionStatements = [];
+  await correctionMigration.up({ query: async statement => correctionStatements.push(statement) });
+  const correctionMetadata = dataSource.entityMetadatas.find(metadata => metadata.tableName === 'attendance_correction');
+  const correctionTable = correctionStatements.find(statement =>
+    statement.includes('CREATE TABLE "attendance_correction"'));
+  assert.ok(correctionTable);
+  for (const column of correctionMetadata.columns) {
+    assert.ok(correctionTable.includes(`"${column.databaseName}"`), `Missing attendance_correction.${column.databaseName}`);
+  }
+  for (const foreignKey of correctionMetadata.foreignKeys) {
+    assert.ok(correctionTable.includes(`CONSTRAINT "${foreignKey.name}"`), `Missing ${foreignKey.name}`);
+  }
+  assert.ok(correctionStatements.some(statement =>
+    statement.includes('CREATE UNIQUE INDEX "IDX_attendance_correction_pending_attendance"') &&
+    statement.includes(`WHERE "status" = 'pending'`)));
+
+  const rollbackStatements = [];
+  await correctionMigration.down({ query: async statement => rollbackStatements.push(statement) });
+  assert.deepEqual(rollbackStatements, ['DROP TABLE "attendance_correction"']);
 });

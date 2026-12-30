@@ -1,4 +1,4 @@
-import { Column, Entity, Index, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
 export class User {
@@ -41,6 +41,28 @@ export class Attendance {
   @Column({ type: 'date' }) workDate: string;
   @Column({ type: 'timestamptz' }) clockIn: Date;
   @Column({ type: 'timestamptz', nullable: true }) clockOut: Date | null;
+}
+
+export type AttendanceCorrectionStatus = 'pending' | 'approved' | 'rejected';
+
+@Entity()
+@Index('IDX_attendance_correction_pending_attendance', ['attendanceId'], {
+  unique: true,
+  where: `"status" = 'pending'`,
+})
+export class AttendanceCorrection {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() attendanceId: number;
+  @ManyToOne(() => Attendance, { nullable: false }) attendance: Attendance;
+  @Column() employeeId: number;
+  @ManyToOne(() => User, { nullable: false }) employee: User;
+  @Column({ type: 'timestamptz' }) proposedClockOut: Date;
+  @Column({ type: 'text' }) reason: string;
+  @Column({ type: 'varchar', default: 'pending' }) status: AttendanceCorrectionStatus;
+  @Column({ type: 'integer', nullable: true }) reviewedById: number | null;
+  @ManyToOne(() => User, { nullable: true }) @JoinColumn({ name: 'reviewedById' }) reviewer: User | null;
+  @Column({ type: 'timestamptz', nullable: true }) decidedAt: Date | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
 @Entity()
